@@ -8,8 +8,11 @@ services:
     ports:
       - "8474:8080"
     environment:
-      # These are the only environment variables that exist - everything about
-      # how Optimizarr behaves is configured in the web UI.
+      # Optional media-server credentials. Enable streaming pauses in the UI.
+      OPTIMIZARR_PLEX_URL: "${OPTIMIZARR_PLEX_URL:-}"
+      OPTIMIZARR_PLEX_TOKEN: "${OPTIMIZARR_PLEX_TOKEN:-}"
+      OPTIMIZARR_JELLYFIN_URL: "${OPTIMIZARR_JELLYFIN_URL:-}"
+      OPTIMIZARR_JELLYFIN_TOKEN: "${OPTIMIZARR_JELLYFIN_TOKEN:-}"
       PUID: "99"
       PGID: "100"
       UMASK: "002"

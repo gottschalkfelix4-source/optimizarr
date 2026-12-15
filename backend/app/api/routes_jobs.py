@@ -5,6 +5,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import shutil
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -13,11 +14,12 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..config import load_settings, update_settings
-from ..core import planner, predictor, scanner, worker
+from ..core.queue_forecast import forecast
+from ..core import codecs, planner, predictor, scanner, worker
 from ..core.events import bus
 from ..db import get_session, session_scope
 from ..models import (
-    FileState, HistoryEntry, Job, JobState, LearningSample, MediaFile, utcnow,
+    FileState, HistoryEntry, Job, JobState, LearningSample, LibraryPath, MediaFile, utcnow,
 )
 from . import serializers
 
@@ -91,8 +93,9 @@ def list_jobs(
         .order_by(
             case((Job.state == JobState.RUNNING.value, 0),
                  (Job.state == JobState.QUEUED.value, 1), else_=2),
-            Job.priority.asc(),
-            Job.created_at.desc(),
+            case((Job.state == "queued", Job.priority), else_=0),
+            case((Job.state == "queued", Job.created_at)).asc(),
+            Job.created_at.desc(), Job.id.asc(),
         )
         .limit(limit)
     )
@@ -111,6 +114,7 @@ def list_jobs(
     ).all()))
     return {
         "items": [serializers.job(r) for r in rows],
+        "forecast": forecast(session, load_settings().queue.max_concurrent_jobs) if state == "active" else None,
         "counts": counts,
         "worker": worker.queue_worker.status(),
     }
@@ -212,6 +216,43 @@ def start_now(payload: StartNow) -> dict[str, Any]:
         worker.queue_worker.end_override()
     bus.publish("queue.changed", {})
     return {"active": worker.queue_worker.schedule_override, "worker": worker.queue_worker.status()}
+
+
+@router.post("/queue/optimize")
+def optimize_queue(session: Session = Depends(get_session)):
+    result = forecast(session, load_settings().queue.max_concurrent_jobs, rank=True)
+    session.commit()
+    bus.publish("queue.changed", {})
+    return result
+
+
+@router.get("/migration")
+def migration(session: Session = Depends(get_session)):
+    groups = {key: {"count": 0, "size": 0, "pending": 0, "active": 0}
+              for key in ("av1", "h264", "hevc", "other", "unknown")}
+    rows = session.execute(
+        select(MediaFile.video_codec, MediaFile.state, func.count(), func.sum(MediaFile.size))
+        .where(MediaFile.state != FileState.MISSING.value)
+        .group_by(MediaFile.video_codec, MediaFile.state)
+    )
+    for codec, state, count, size in rows:
+        key = codecs.normalise(codec) or "unknown"
+        group = groups.get(key, groups["other"])
+        group["count"] += count
+        group["size"] += size or 0
+        if state == FileState.CANDIDATE.value:
+            group["pending"] += count
+        if state in ("queued", "encoding"):
+            group["active"] += count
+    paths = session.scalars(select(LibraryPath.path).where(LibraryPath.enabled).order_by(LibraryPath.path)).all()
+    disks = []
+    for path in paths:
+        try:
+            free = shutil.disk_usage(path).free
+        except OSError:
+            free = None
+        disks.append({"path": path, "free": free})
+    return {"groups": groups, "disks": disks}
 
 
 class ReorderRequest(BaseModel):

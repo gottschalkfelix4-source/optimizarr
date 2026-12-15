@@ -163,7 +163,7 @@ async def _measure_vmaf(
     # ffmpeg's filtergraph parser treats ':' and '\' as separators.
     escaped = log_path.replace("\\", "/").replace(":", r"\:")
     graph = build_compare_graph(
-        f"libvmaf=log_fmt=json:log_path={escaped}:n_threads={max(1, threads)}", width, height
+        f"libvmaf=log_fmt=json:log_path='{escaped}':n_threads={max(1, threads)}", width, height
     )
 
     try:

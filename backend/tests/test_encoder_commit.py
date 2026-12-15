@@ -306,7 +306,9 @@ def test_purge_finds_a_folder_trash_used_without_a_library(tmp_path):
     _, source, _ = library(tmp_path)
     cfg = settings("trash")
     cfg.output.trash_retention_days = 1
-    dest = Path(encoder._move_to_trash(str(source), cfg))
+    replacement = tmp_path / "av1.mkv"
+    replacement.write_bytes(b"encoded")
+    dest = Path(encoder._move_to_trash(str(source), cfg, replacement=str(replacement)))
     for record in trash.records_dir().glob("*.json"):
         entry = json.loads(record.read_text())
         entry["trashed_at"] = 0

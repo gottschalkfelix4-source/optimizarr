@@ -165,7 +165,7 @@ class Tally:
             # Only a replaced original freed anything.  In sidecar mode
             # original_size stays 0 and both files are still on disk.
             if row.original_size and row.size:
-                self.saved_bytes += max(0, row.original_size - row.size)
+                self.saved_bytes += row.original_size - row.size
             self._seen_conversion(row.converted_at)
         elif kind == "pending":
             self.potential_saving += max(0, row.estimated_saving_bytes or 0)

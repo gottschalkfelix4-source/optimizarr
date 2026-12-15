@@ -540,8 +540,8 @@ def test_forced_conversion_keeps_result_without_savings(tmp_path, monkeypatch, f
         media = media_row(file_id)
         assert media.size == output_size
         assert media.original_size == 1000
-        assert media.estimated_saving_bytes == max(0, 1000 - output_size)
-        assert media.estimated_saving_pct == pytest.approx(max(0, 1000 - output_size) / 10)
+        assert media.estimated_saving_bytes == (1000 - output_size)
+        assert media.estimated_saving_pct == pytest.approx((1000 - output_size) / 10)
         if output_size > 1000:
             assert "50% groesser" in outcome.reason
     else:

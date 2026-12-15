@@ -285,3 +285,32 @@ def test_extract_segment_stops_on_cancel_without_retrying(monkeypatch):
     with pytest.raises(ffmpeg.FFmpegCancelled):
         asyncio.run(ffmpeg.extract_segment("/media/x.mkv", 10, 5, "/tmp/seg.mkv", cancel_event=event))
     assert calls == [event]
+
+
+@needs_ffmpeg
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux process states")
+def test_stream_pause_resume_and_cancel(spawned):
+    from app.core.encoder import CancelToken
+
+    async def scenario():
+        token = CancelToken()
+        token.stream_hold = True
+        task = asyncio.create_task(ffmpeg.run_with_progress(ENDLESS, timeout=3, cancel_event=token))
+        await _started(spawned)
+        proc = spawned[0]
+        def stopped():
+            return Path(f"/proc/{proc.pid}/stat").read_text().split()[2] == "T"
+        assert stopped()
+        await asyncio.sleep(3.1)
+        assert not task.done()
+        token.stream_hold = False
+        await asyncio.sleep(0.7)
+        assert not stopped()
+        token.stream_hold = True
+        await asyncio.sleep(0.7)
+        assert stopped()
+        token.set()
+        await asyncio.wait_for(task, 4)
+        assert not _alive(proc)
+
+    asyncio.run(scenario())

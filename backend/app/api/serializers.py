@@ -18,6 +18,7 @@ def iso(value: dt.datetime | None) -> str | None:
 
 
 def media_file(row: MediaFile, full: bool = False) -> dict[str, Any]:
+    replaced = row.state == "done" and row.original_size > 0
     data: dict[str, Any] = {
         "id": row.id,
         "path": row.path,
@@ -40,8 +41,8 @@ def media_file(row: MediaFile, full: bool = False) -> dict[str, Any]:
         "ignored": row.ignored,
         "error": row.error,
         "estimated_size": row.estimated_size,
-        "estimated_saving_bytes": row.estimated_saving_bytes,
-        "estimated_saving_pct": round(row.estimated_saving_pct, 1),
+        "estimated_saving_bytes": row.saved_bytes if replaced else row.estimated_saving_bytes,
+        "estimated_saving_pct": round(100 * row.saved_bytes / row.original_size if replaced else row.estimated_saving_pct, 1),
         "confidence": round(row.confidence, 3),
         "decision_reason": row.decision_reason,
         "advisor_note": row.advisor_note,

@@ -431,7 +431,7 @@ export interface ScanState {
 }
 
 /** Why the queue does not start anything right now ("" = it would). */
-export type BlockedKind = "" | "paused" | "schedule" | "disk" | "scan";
+export type BlockedKind = "" | "paused" | "schedule" | "disk" | "scan" | "stream";
 
 export interface QueueStatus {
   running_jobs: number[];
@@ -495,7 +495,14 @@ export interface FileListResponse {
   aggregate: { count: number; total_size: number; potential_saving: number };
 }
 
+export interface Migration {
+  groups: Record<"av1" | "h264" | "hevc" | "other" | "unknown",
+    { count: number; size: number; pending: number; active: number }>;
+  disks: { path: string; free: number | null }[];
+}
+
 export interface JobListResponse {
+  forecast?: { seconds: number | null; samples: number; saving: number; unpriced: number; queued: number } | null;
   items: Job[];
   /** Per state, over all jobs - not just the ones in ``items``. */
   counts: Partial<Record<JobState, number>>;
@@ -631,6 +638,7 @@ export interface Settings {
     min_accept_vmaf: number;
   };
   queue: {
+    pause_for_streams?: boolean;
     max_concurrent_jobs: number;
     auto_queue_candidates: boolean;
     auto_queue_min_saving_percent: number;
@@ -908,6 +916,8 @@ export const endpoints = {
   cancelScan: () => api.post<{ ok: boolean }>("/scan/cancel"),
 
   /** ``state``: "active" (queued + running), "finished", or one job state. */
+  migration: (opts?: RequestOpts) => api.get<Migration>("/migration", opts),
+  optimizeQueue: () => api.post<{ queued: number }>("/queue/optimize"),
   jobs: (params: { state?: string; limit?: number } = {}, opts?: RequestOpts) =>
     api.get<JobListResponse>(`/jobs${query(params)}`, opts),
   job: (id: number, opts?: RequestOpts) => api.get<Job>(`/jobs/${id}`, opts),
@@ -973,5 +983,5 @@ export interface GroupParams { search?: string; filter?: string; sort?: string; 
 
 export interface TrashItem {
   id: string; source: string; path: string; size: number;
-  trashed_at: string; expires_at: string | null; conflict: string;
+  trashed_at: string; expires_at: string | null; conflict: string; purge_hold?: string;
 }

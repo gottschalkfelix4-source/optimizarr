@@ -8,6 +8,7 @@ import math
 import os
 import re
 import shutil
+import signal
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Sequence
@@ -651,6 +652,33 @@ def _parse_progress_line(progress: Progress, text: str) -> str | None:
     return key
 
 
+async def _wait_encode(proc, timeout, token):
+    """Charge only active encoding time. Cancellation must wake stopped children."""
+    if not hasattr(token, "stream_hold") or not hasattr(signal, "SIGSTOP"):
+        return await asyncio.wait_for(proc.wait(), timeout=timeout)
+    loop = asyncio.get_running_loop()
+    stopped = False
+    waiter = asyncio.create_task(proc.wait())
+    try:
+        while not waiter.done():
+            hold = token.stream_hold and not token.is_set()
+            if hold != stopped:
+                proc.send_signal(signal.SIGSTOP if hold else signal.SIGCONT)
+                stopped = hold
+            start = loop.time()
+            interval = 0.5 if stopped or timeout is None else min(0.5, timeout)
+            await asyncio.wait([waiter], timeout=interval)
+            if stopped:
+                token.paused_seconds += loop.time() - start
+            elif timeout is not None:
+                timeout -= loop.time() - start
+                if timeout <= 0 and not waiter.done():
+                    raise asyncio.TimeoutError
+        return waiter.result()
+    finally:
+        waiter.cancel()
+
+
 async def run_with_progress(
     args: list[str],
     on_progress: Callable[[Progress], Any] | None = None,
@@ -735,7 +763,7 @@ async def run_with_progress(
     ]
     cancel_task = asyncio.create_task(watch_cancel()) if cancel_event is not None else None
     try:
-        await asyncio.wait_for(proc.wait(), timeout=timeout)
+        await _wait_encode(proc, timeout, cancel_event)
     except asyncio.TimeoutError:
         await _kill(proc)
         raise FFmpegError(f"encode exceeded {timeout}s", -9, "\n".join(tail[-30:]))

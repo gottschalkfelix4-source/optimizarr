@@ -256,6 +256,7 @@ class OutputSettings(BaseModel):
 
 
 class QueueSettings(BaseModel):
+    pause_for_streams: bool = False
     max_concurrent_jobs: int = Field(1, ge=1, le=8)
     auto_queue_candidates: bool = Field(
         False, description="Queue every new candidate automatically instead of asking"

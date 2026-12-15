@@ -20,7 +20,7 @@ import {
   type MovieFile,
   type MovieSummary,
 } from "../lib/api";
-import { bytes, number, resolutionLabel, STATE_LABELS } from "../lib/format";
+import { bytes, fileDelta, savingLabel, number, resolutionLabel, STATE_LABELS } from "../lib/format";
 import { useToast } from "../lib/live";
 
 const FILTERS = [
@@ -110,8 +110,8 @@ export default function MoviesPage() {
           tone="save"
         />
         <Stat
-          label="Gespart"
-          value={bytes(totals?.saved_bytes)}
+          label="Nettoersparnis"
+          value={savingLabel(totals?.saved_bytes)}
           hint={`${fileCount(totals?.counts.converted ?? 0)} konvertiert`}
           tone="save"
         />
@@ -297,8 +297,8 @@ function MovieRows({
           {bytes(movie.total_size)}
         </td>
         <td className="hidden whitespace-nowrap px-3 py-2.5 text-right text-xs sm:table-cell">
-          {movie.saved_bytes > 0 ? (
-            <span className="font-medium text-save-400">-{bytes(movie.saved_bytes)}</span>
+          {movie.saved_bytes !== 0 ? (
+            <span className={movie.saved_bytes < 0 ? "font-medium text-warn-400" : "font-medium text-save-400"}>{fileDelta(movie.saved_bytes)}</span>
           ) : movie.potential_saving > 0 ? (
             <span className="text-ink-500">~ -{bytes(movie.potential_saving)}</span>
           ) : (
@@ -355,7 +355,7 @@ function FileRow({
   onForce: () => void;
 }) {
   const saved =
-    file.state === "done" && file.original_size > file.size ? file.original_size - file.size : 0;
+    file.state === "done" && file.original_size > 0 ? file.original_size - file.size : 0;
   const reason = fileReason(file);
   return (
     <tr className="table-row bg-ink-950/30">
@@ -383,8 +383,8 @@ function FileRow({
         {bytes(file.size)}
       </td>
       <td className="hidden whitespace-nowrap px-3 py-2 text-right text-xs sm:table-cell">
-        {saved > 0 ? (
-          <span className="text-save-400">-{bytes(saved)}</span>
+        {saved !== 0 ? (
+          <span className={saved < 0 ? "text-warn-400" : "text-save-400"}>{fileDelta(saved)}</span>
         ) : file.bucket === "pending" && file.estimated_saving_bytes > 0 ? (
           <span className="text-ink-500">~ -{bytes(file.estimated_saving_bytes)}</span>
         ) : (

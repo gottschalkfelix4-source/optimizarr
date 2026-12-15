@@ -351,3 +351,45 @@ def test_clean_start_sweeps_staging_next_to_queued_files(tmp_path, monkeypatch):
     main._clean_transcode_dir()
     assert not stale.exists()
     assert source.exists()
+
+
+def test_stream_guard_checks_both_servers_and_resumes(monkeypatch):
+    import httpx
+    from app.core import streams
+
+    cfg = AppSettings()
+    cfg.queue.pause_for_streams = True
+    cfg.queue.max_concurrent_jobs = 1
+    monkeypatch.setattr(worker, "load_settings", lambda: cfg)
+    for name in ("PLEX", "JELLYFIN"):
+        monkeypatch.setenv(f"OPTIMIZARR_{name}_URL", "http://localhost:9000")
+        monkeypatch.setenv(f"OPTIMIZARR_{name}_TOKEN", name)
+    plex = {"Player": {"state": "playing"}, "TranscodeSession": {"videoDecision": "transcode"}}
+    jelly = {"NowPlayingItem": {"Type": "Movie"}, "TranscodingInfo": {"IsVideoDirect": False}}
+    def serve(request):
+        assert not request.url.query
+        if request.url.path == "/status/sessions":
+            assert request.headers["X-Plex-Token"] == "PLEX"
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [plex]}})
+        assert request.url.path == "/Sessions" and request.headers["X-Emby-Token"] == "JELLYFIN"
+        return httpx.Response(200, json=[jelly])
+    client = httpx.AsyncClient
+    monkeypatch.setattr(streams.httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(serve), **kw))
+    w = worker.QueueWorker()
+    w._running[1] = object()
+    token = w._cancels[1] = encoder.CancelToken()
+    async def scenario():
+        await w._tick()
+        assert token.stream_hold and w.status()["blocked_kind"] == "stream"
+        assert "Plex" in w.blocked_reason and "Jellyfin" in w.blocked_reason
+        plex["Player"]["state"] = "paused"
+        jelly["TranscodingInfo"]["IsVideoDirect"] = True
+        await w._tick()
+        assert not token.stream_hold and not w.blocked_kind
+        monkeypatch.delenv("OPTIMIZARR_PLEX_TOKEN")
+        await w._tick()
+        assert token.stream_hold
+        cfg.queue.pause_for_streams = False
+        await w._tick()
+        assert not token.stream_hold
+    asyncio.run(scenario())

@@ -80,6 +80,15 @@ export function QueueTab({ draft, update }: { draft: Settings; update: UpdateFn 
         </div>
       </Panel>
 
+      <Panel title="Streaming">
+        <Toggle
+          checked={!!draft.queue.pause_for_streams}
+          onChange={(pause_for_streams) => update("queue", { pause_for_streams })}
+          label="Bei Video-Transcoding durch Plex oder Jellyfin pausieren"
+          hint="Pausiert laufende Kodierungen unter Linux und verhindert neue Starts. Bei Verbindungsfehlern wartet die Warteschlange ebenfalls. Direkte Wiedergabe bleibt unbeeinflusst."
+        />
+        <p className="hint mt-3 break-words">Im Container je Server URL und Token hinterlegen. Verwende OPTIMIZARR_PLEX_URL und OPTIMIZARR_PLEX_TOKEN oder OPTIMIZARR_JELLYFIN_URL und OPTIMIZARR_JELLYFIN_TOKEN.</p>
+      </Panel>
       <Panel title="Automatik">
         <div className="space-y-4">
           <Toggle

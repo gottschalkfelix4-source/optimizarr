@@ -167,4 +167,8 @@
           Display="advanced"
           Required="false"
           Mask="false"></Config>
+  <Config Name="OPTIMIZARR_PLEX_URL" Target="OPTIMIZARR_PLEX_URL" Default="" Mode="" Description="Optional für die Streaming-Pause" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="OPTIMIZARR_PLEX_TOKEN" Target="OPTIMIZARR_PLEX_TOKEN" Default="" Mode="" Description="Optional für die Streaming-Pause" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="OPTIMIZARR_JELLYFIN_URL" Target="OPTIMIZARR_JELLYFIN_URL" Default="" Mode="" Description="Optional für die Streaming-Pause" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="OPTIMIZARR_JELLYFIN_TOKEN" Target="OPTIMIZARR_JELLYFIN_TOKEN" Default="" Mode="" Description="Optional für die Streaming-Pause" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
 </Container>

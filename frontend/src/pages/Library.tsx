@@ -459,7 +459,11 @@ function FileRow({
         {file.estimated_size ? bytes(file.estimated_size) : "-"}
       </td>
       <td className="whitespace-nowrap px-3 py-2.5 text-right">
-        {file.estimated_saving_bytes > 0 ? (
+        {file.estimated_saving_bytes < 0 ? (
+          <span className="text-warn-400">+{bytes(-file.estimated_saving_bytes)}
+            <span className="mt-0.5 block text-xs">+{percent(-file.estimated_saving_pct)}</span>
+          </span>
+        ) : file.estimated_saving_bytes > 0 ? (
           <>
             <span className="font-medium text-save-400">
               -{bytes(file.estimated_saving_bytes)}

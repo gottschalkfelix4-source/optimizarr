@@ -150,7 +150,7 @@ class MediaFile(Base):
     @property
     def saved_bytes(self) -> int:
         if self.original_size and self.size:
-            return max(0, self.original_size - self.size)
+            return self.original_size - self.size
         return 0
 
 

@@ -28,7 +28,7 @@ export default function TrashPage() {
           <div className="min-w-0 flex-1 text-sm">
             <p className="break-all font-medium text-ink-100">{item.source}</p>
             <p className="mt-1 text-ink-400">{bytes(item.size)} · Verschoben: {new Date(item.trashed_at).toLocaleString("de-DE")}</p>
-            <p className="text-ink-400">{item.expires_at ? `Automatische Löschung ab ${new Date(item.expires_at).toLocaleString("de-DE")}` : "Automatische Löschung deaktiviert"}</p>
+            <p className="text-ink-400">{item.purge_hold || (item.expires_at ? `Automatische Löschung ab ${new Date(item.expires_at).toLocaleString("de-DE")}` : "Automatische Löschung deaktiviert")}</p>
             <p className="mt-1 break-all text-xs text-ink-500">{item.path}</p>
             {item.conflict && <p role="status" className="mt-2 text-warn-400">{item.conflict}</p>}
           </div>

@@ -35,6 +35,14 @@ export function bytes(value: number | null | undefined, digits = 1, unit: SizeUn
   })} ${names[i]}`;
 }
 
+export function savingLabel(saved: number | undefined, digits = 1): string {
+  return saved && saved < 0 ? "−" + bytes(-saved, digits) : bytes(saved, digits);
+}
+
+export function fileDelta(saved: number): string {
+  return (saved < 0 ? "+" : "−") + bytes(Math.abs(saved));
+}
+
 export function duration(seconds: number | null | undefined): string {
   if (!seconds || seconds <= 0) return "-";
   const s = Math.round(seconds);

@@ -285,9 +285,40 @@ umstellst.
 
 ## Einstellungen
 
-Alles wird in der Oberfläche eingestellt – es gibt **keine Konfigurationsdateien**, und das
-Verhalten hängt nicht von Umgebungsvariablen ab. Die Umgebungsvariablen legen nur fest, was
-schon vor dem ersten Start feststehen muss, dazu ein Notausgang:
+### Warteschlange und Speicher
+
+**Nach Ersparnis pro Stunde sortieren** ordnet die aktuell wartenden Jobs einmalig neu.
+Die Prognose verwendet den Median der Laufzeit pro Videosekunde für ähnliche Auflösungen
+aus bis zu 200 abgeschlossenen Jobs. Ohne passende Auflösung gilt der gemeinsame Median,
+ohne Historie zunächst Echtzeit. Jobs ohne Schätzung kommen ans Ende. Die Restzeit
+berücksichtigt parallele Plätze und laufende Jobs. Zukünftige Pausen und Zeitfenster
+kommen hinzu. Fehlt eine Laufzeit, bleibt die Prognose offen.
+
+Die **AV1-Migration** im Dashboard zählt vorhandene Quellen einschließlich ignorierter
+Dateien. Die Nettoersparnis vergleicht ersetzte Dateien mit ihren Originalen, größere
+Ausgaben mindern sie. Freier Platz wird separat je Bibliothek gemessen. Mehrere Pfade
+können dasselbe Laufwerk nutzen. Originale im Papierkorb belegen weiter Platz. Fehlt
+die Ersatzdatei oder wurde sie verändert, bleibt das Original auch nach Ablauf erhalten.
+
+### Streaming-Pause
+
+Für jeden gewünschten Server beide Variablen im Unraid-Template oder in der lokalen
+Compose-Umgebung setzen und den Container neu erstellen. Verwende die vom Container
+erreichbare Basis-URL, bei Bedarf mit Pfadpräfix. Token nicht ins Repository schreiben.
+
+| Server | Basis-URL | Zugang |
+|---|---|---|
+| Plex | `OPTIMIZARR_PLEX_URL` (z. B. `http://plex:32400`) | `OPTIMIZARR_PLEX_TOKEN` |
+| Jellyfin | `OPTIMIZARR_JELLYFIN_URL` (z. B. `http://jellyfin:8096`) | `OPTIMIZARR_JELLYFIN_TOKEN` (API-Key) |
+
+Unter **Einstellungen → Warteschlange → Streaming** aktivieren. Bei wartenden oder
+laufenden Jobs prüft Optimizarr regelmäßig beide konfigurierten Server. Aktive
+Video-Transkodierung stoppt neue Starts und pausiert unter Linux laufende FFmpeg-Encodes.
+Direktwiedergabe, pausierte Wiedergabe und reine Tonkonvertierung lösen keine Pause aus.
+Scans und Ergebnisprüfungen laufen weiter. Bei Verbindungsfehlern wartet die Queue,
+bis die Abfrage wieder gelingt oder die Funktion ausgeschaltet wird.
+
+### Weitere Umgebungsvariablen
 
 | Variable | Standard | Wofür |
 |---|---|---|

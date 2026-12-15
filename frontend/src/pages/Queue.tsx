@@ -124,14 +124,15 @@ export default function Queue() {
   const finishedCount =
     (counts.done ?? 0) + (counts.failed ?? 0) + (counts.rejected ?? 0) + (counts.cancelled ?? 0);
 
-  // Forced jobs for files that were never analysed have no prediction; counting
-  // them as "input minus 0" would promise their whole size as a saving.
-  const queuedSaving = queued.reduce(
-    (sum, j) => sum + (j.predicted_size > 0 ? Math.max(0, j.input_size - j.predicted_size) : 0),
-    0,
-  );
-  // No compute-time total here: eta_seconds only exists for a running encode,
-  // so for waiting jobs it is 0 or stale and the sum would be made up.
+  const forecast = active.data?.forecast;
+  const optimize = useMutation({
+    mutationFn: endpoints.optimizeQueue,
+    onSuccess: ({ queued }) => {
+      push(`${number(queued)} Jobs nach Ersparnis pro Stunde sortiert.`, "success");
+      queryClient.invalidateQueries({ queryKey: ["jobs"] });
+    },
+    onError: (e: Error) => push(e.message, "error"),
+  });
 
   if (active.isError && !active.data) {
     return (
@@ -211,11 +212,27 @@ export default function Queue() {
           {worker?.blocked_reason}
         </Callout>
       )}
+      {kind === "stream" && <Callout tone="warn">{worker?.blocked_reason}</Callout>}
+      {forecast && (queuedCount > 0 || runningCount > 0) && (
+        <Panel title="Restzeit der Warteschlange">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p>{forecast.seconds ? "Ca. " + humanDuration(forecast.seconds) + " reine Laufzeit" : "Laufzeit unbekannt"}</p>
+              <p className="mt-1 text-xs text-ink-400">
+                {forecast.samples ? `Basis sind ${number(forecast.samples)} abgeschlossene Jobs.` : "Noch keine Messwerte. Annahme für wartende Jobs ist Echtzeit."}
+                {" "}Pausen und Zeitfenster sind ausgenommen.
+              </p>
+            </div>
+            {queuedCount > 1 && <button className="btn-ghost" disabled={optimize.isPending}
+              onClick={() => optimize.mutate()}>Nach Ersparnis pro Stunde sortieren</button>}
+          </div>
+        </Panel>
+      )}
       {kind === "other" && <Callout tone="info">{worker?.blocked_reason}</Callout>}
 
       {/* ---------------- running ---------------- */}
       <Panel
-        title={`Läuft gerade (${number(runningCount)})`}
+        title={`${kind === "stream" ? "Pausiert" : "Läuft gerade"} (${number(runningCount)})`}
         subtitle={
           worker ? `${worker.max_concurrent} gleichzeitige Konvertierung(en) erlaubt` : undefined
         }
@@ -250,9 +267,10 @@ export default function Queue() {
       <Panel
         title={`Warteschlange (${number(queuedCount)})`}
         subtitle={
-          queued.length
-            ? `${bytes(queuedSaving)} erwartete Ersparnis` +
-              (queuedCount > queued.length ? ` (für die ersten ${number(queued.length)})` : "")
+          queued.length && forecast
+            ? `${bytes(Math.abs(forecast.saving))} erwartete${forecast.saving < 0 ? "r Mehrbedarf" : " Ersparnis"}` +
+              (forecast.unpriced ? ` · ${number(forecast.unpriced)} ohne Prognose` : "") +
+              (queuedCount > queued.length ? ` · erste ${number(queued.length)} angezeigt` : "")
             : undefined
         }
         bodyClassName="p-0"

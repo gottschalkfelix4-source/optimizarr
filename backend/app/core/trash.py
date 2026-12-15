@@ -139,6 +139,14 @@ def conflict(entry: dict) -> str:
     return ""
 
 
+def purge_hold(entry: dict) -> str:
+    # A missing replacement permits restore, but must never authorize expiry.
+    replacement = entry.get("replacement")
+    if not replacement or not matches(replacement, entry.get("replacement_signature")):
+        return "AV1-Ausgabe fehlt oder wurde verändert. Automatische Löschung ausgesetzt."
+    return conflict(entry)
+
+
 def listing(retention_days: int) -> dict:
     items = []
     with _lock:
@@ -147,12 +155,13 @@ def listing(retention_days: int) -> dict:
                 entry = read(path.stem)
                 if entry.get("state") == "restored" and entry.get("reconciled"):
                     continue
-                expires = entry["trashed_at"] + retention_days * 86400 if retention_days else None
+                hold = purge_hold(entry) if retention_days else ""
+                expires = entry["trashed_at"] + retention_days * 86400 if retention_days and not hold else None
                 items.append({
                     "id": entry["id"], "source": entry["source"], "path": entry["path"],
                     "size": entry["size"], "trashed_at": _iso(entry["trashed_at"]),
                     "expires_at": _iso(expires) if expires else None,
-                    "conflict": conflict(entry),
+                    "conflict": conflict(entry), "purge_hold": hold,
                 })
             except (OSError, ValueError, KeyError, TypeError):
                 continue  # Corrupt manifests never authorize removal.
@@ -174,7 +183,7 @@ def purge(retention_days: int) -> int:
                 entry = read(path.stem)
                 if entry.get("state") != "available" or entry["trashed_at"] >= time.time() - retention_days * 86400:
                     continue
-                if not matches(entry["path"], entry.get("signature")):
+                if purge_hold(entry):
                     continue
                 Path(entry["path"]).unlink()
                 durable.sync_dir(Path(entry["path"]).parent)

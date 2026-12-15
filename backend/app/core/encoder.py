@@ -78,6 +78,8 @@ class CancelToken(asyncio.Event):
     def __init__(self) -> None:
         super().__init__()
         self.requeue = False
+        self.stream_hold = False
+        self.paused_seconds = 0.0
 
 
 # --------------------------------------------------------------------------- #
@@ -172,7 +174,7 @@ async def _run_encode(
             return
         last_push = now
 
-        elapsed = now - started
+        elapsed = max(0.0, now - started - getattr(cancel, "paused_seconds", 0.0))
         position = source_position(p, info.fps)
         speed = p.speed or (position / elapsed if elapsed > 0 else 0.0)
         progress = min(1.0, position / duration) if duration > 0 else 0.0
@@ -805,7 +807,7 @@ def _record_success(
                 media.size = outcome.output_size
                 # The estimate is replaced by what actually happened - bytes
                 # and percent together, or the library shows a saving with 0 %.
-                saved = max(0, outcome.input_size - outcome.output_size)
+                saved = outcome.input_size - outcome.output_size
                 media.estimated_size = outcome.output_size
                 media.estimated_saving_bytes = saved
                 media.estimated_saving_pct = (

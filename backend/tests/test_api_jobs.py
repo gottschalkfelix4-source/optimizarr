@@ -95,3 +95,40 @@ def test_start_now_needs_waiting_jobs_and_can_be_withdrawn(client, monkeypatch):
 
     r = client.post("/api/queue/start-now", json={"active": False})
     assert r.json()["active"] is False
+
+
+def test_migration_and_signed_savings(client):
+    with db.session_scope() as s:
+        s.add_all([
+            MediaFile(path="/a", video_codec="x265", state="candidate", size=30),
+            MediaFile(path="/b", video_codec="av1", state="done", size=120, original_size=100),
+            MediaFile(path="/c", video_codec="h264", state="missing", size=10),
+            MediaFile(path="/d", video_codec="avc", state="queued", size=40),
+            MediaFile(path="/e", video_codec="", state="new", size=1),
+        ])
+    groups = client.get("/api/migration").json()["groups"]
+    assert groups["av1"]["size"] == 120
+    assert groups["hevc"]["pending"] == groups["unknown"]["count"] == 1
+    assert groups["h264"] == {"count": 1, "size": 40, "pending": 0, "active": 1}
+    assert client.get("/api/stats").json()["realised"]["saved_bytes"] == -20
+
+
+def test_queue_forecast_and_optimization(client):
+    import datetime as dt
+    from app.config import update_settings
+    update_settings({"queue": {"max_concurrent_jobs": 2}})
+    start = dt.datetime(2025, 1, 1)
+    with db.session_scope() as s:
+        for i, (state, duration, predicted) in enumerate([
+            ("done", 100, 0), ("queued", 400, 200), ("queued", 50, 700),
+            ("running", 50, 500), ("queued", 20, 0),
+        ]):
+            media = MediaFile(path=f"/{i}", duration=duration)
+            s.add(Job(file=media, state=state, input_size=1000, predicted_size=predicted,
+                      started_at=start, finished_at=start + dt.timedelta(seconds=200) if not i else None,
+                      eta_seconds=60 if state == "running" else 0))
+    result = client.post("/api/queue/optimize").json()
+    assert result == {"queued": 3, "samples": 1, "saving": 1100, "unpriced": 1, "seconds": 860}
+    active = client.get("/api/jobs?state=active&limit=2").json()
+    assert active["forecast"] == result
+    assert [item["predicted_size"] for item in active["items"]] == [500, 700]

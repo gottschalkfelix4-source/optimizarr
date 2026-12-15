@@ -300,3 +300,24 @@ def test_movie_bulk_rejects_unknown_filter(client):
     assert client.post("/api/movies/enqueue?filter=typo").status_code == 422
     with db.session_scope() as s:
         assert s.scalar(select(Job.id).limit(1)) is None
+
+
+@pytest.mark.parametrize("suffix", ["mkv", "mp4"])
+@pytest.mark.parametrize("missing", [True, False])
+def test_expiry_requires_intact_replacement(tmp_path, suffix, missing):
+    source, target, item = converted(tmp_path, suffix)
+    age(item)
+    if missing:
+        target.unlink()
+    else:
+        target.write_bytes(b"another film")
+    assert trash.purge(14) == 0
+    listed = trash.listing(14)["items"][0]
+    assert listed["expires_at"] is None and listed["purge_hold"]
+    assert Path(item["path"]).read_bytes() == b"original version"
+    if missing:
+        assert not listed["conflict"]
+        trash.restore(item["id"])
+        assert source.read_bytes() == b"original version"
+    else:
+        assert listed["conflict"]

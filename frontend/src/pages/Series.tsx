@@ -24,7 +24,7 @@ import {
   type SeriesSeason,
   type SeriesSummary,
 } from "../lib/api";
-import { bytes, number, relativeTime, resolutionLabel, STATE_LABELS } from "../lib/format";
+import { bytes, fileDelta, savingLabel, number, relativeTime, resolutionLabel, STATE_LABELS } from "../lib/format";
 import { useToast } from "../lib/live";
 
 const FILTERS = [
@@ -85,8 +85,8 @@ export default function SeriesPage() {
           tone="save"
         />
         <Stat
-          label="Gespart"
-          value={bytes(totals?.saved_bytes)}
+          label="Nettoersparnis"
+          value={savingLabel(totals?.saved_bytes)}
           hint={`${number(totals?.counts.converted ?? 0)} Folgen konvertiert`}
           tone="save"
         />
@@ -199,8 +199,8 @@ function SeriesRow({
           {bytes(series.total_size)}
         </span>
         <span className="hidden text-right text-xs md:block">
-          {series.saved_bytes > 0 ? (
-            <span className="block font-medium text-save-400">-{bytes(series.saved_bytes)}</span>
+          {series.saved_bytes !== 0 ? (
+            <span className={series.saved_bytes < 0 ? "block font-medium text-warn-400" : "block font-medium text-save-400"}>{fileDelta(series.saved_bytes)}</span>
           ) : (
             <span className="block text-ink-600">-</span>
           )}
@@ -371,8 +371,8 @@ function SeasonBlock({
         <BucketBar tally={season} className="min-w-24 flex-1" />
         <span className="whitespace-nowrap text-xs text-ink-400">
           {bytes(season.total_size)}
-          {season.saved_bytes > 0 && (
-            <span className="text-save-400"> · -{bytes(season.saved_bytes)}</span>
+          {season.saved_bytes !== 0 && (
+            <span className={season.saved_bytes < 0 ? "text-warn-400" : "text-save-400"}> · {fileDelta(season.saved_bytes)}</span>
           )}
         </span>
         {/* Loose files ("Ohne Staffel") are addressed as season -1. */}
@@ -438,7 +438,7 @@ function EpisodeRow({
   onQueue: () => void;
   onForce: () => void;
 }) {
-  const saved = ep.state === "done" && ep.original_size > ep.size ? ep.original_size - ep.size : 0;
+  const saved = ep.state === "done" && ep.original_size > 0 ? ep.original_size - ep.size : 0;
   const reason = fileReason(ep);
 
   return (
@@ -467,8 +467,8 @@ function EpisodeRow({
       </td>
       <td className="hidden whitespace-nowrap px-3 py-2 text-right text-xs sm:table-cell">
         <span className="text-ink-200">{bytes(ep.size)}</span>
-        {saved > 0 ? (
-          <span className="block text-save-400">-{bytes(saved)}</span>
+        {saved !== 0 ? (
+          <span className={saved < 0 ? "block text-warn-400" : "block text-save-400"}>{fileDelta(saved)}</span>
         ) : ep.bucket === "pending" && ep.estimated_saving_bytes > 0 ? (
           <span className="block text-ink-500">~ -{bytes(ep.estimated_saving_bytes)}</span>
         ) : null}

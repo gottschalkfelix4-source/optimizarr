@@ -11,6 +11,7 @@ import {
   TrendingDown,
   Zap,
 } from "lucide-react";
+import { MigrationPanel } from "./MigrationPanel";
 import { Link } from "react-router-dom";
 import {
   Area,
@@ -26,7 +27,7 @@ import {
 } from "recharts";
 import { endpoints, type Job, type MediaFile } from "../lib/api";
 import {
-  bytes,
+  bytes, savingLabel,
   humanDuration,
   joinParts,
   number,
@@ -143,8 +144,8 @@ export default function Dashboard() {
         <StatCard
           icon={<HardDriveDownload className="size-5" />}
           tone="brand"
-          label="Bereits gespart"
-          value={bytes(realised)}
+          label={realised < 0 ? "Mehrbedarf" : "Nettoersparnis"}
+          value={bytes(Math.abs(realised))}
           detail={`${number(stats?.realised.converted_count ?? 0)} Dateien konvertiert`}
           footer={
             stats?.realised.average_vmaf ? (
@@ -195,6 +196,8 @@ export default function Dashboard() {
         />
       </div>
 
+      <MigrationPanel />
+
       {/* ---------------- hardware note (one message, not two) ---------------- */}
       {hw && !hw.device_present ? (
         <Callout tone="warn">
@@ -218,7 +221,8 @@ export default function Dashboard() {
           className="xl:col-span-2"
           title="Aktive Konvertierungen"
           subtitle={
-            queuedCount ? `${number(queuedCount)} weitere in der Warteschlange` : "Live-Fortschritt"
+            jobs?.worker.blocked_kind === "stream" ? jobs.worker.blocked_reason :
+              queuedCount ? `${number(queuedCount)} weitere in der Warteschlange` : "Live-Fortschritt"
           }
           actions={
             <Link to="/queue" className="btn-ghost btn-sm">
@@ -319,7 +323,7 @@ export default function Dashboard() {
         {/* ---------------- savings over time ---------------- */}
         <Panel
           className="xl:col-span-2"
-          title="Gesparter Speicher"
+          title="Nettoersparnis"
           subtitle="kumuliert über die letzten Konvertierungen"
         >
           {stats?.daily.length ? (
@@ -345,12 +349,12 @@ export default function Dashboard() {
                   tick={{ fill: "#6b7ba0", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
-                  tickFormatter={(v) => bytes(Number(v), 0)}
+                  tickFormatter={(v) => savingLabel(Number(v), 0)}
                 />
                 <Tooltip
                   contentStyle={tooltipStyle}
                   labelFormatter={(v) => parseLocalDate(String(v)).toLocaleDateString("de-DE")}
-                  formatter={(value) => [bytes(Number(value ?? 0)), "gespart"]}
+                  formatter={(value) => [savingLabel(Number(value ?? 0)), "Nettoersparnis"]}
                 />
                 <Area
                   type="monotone"

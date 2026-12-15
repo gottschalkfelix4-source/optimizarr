@@ -14,7 +14,7 @@ from ..db import session_scope
 from ..models import HistoryEntry, Job, JobState, LearningSample, MediaFile, FileState
 from . import background, encoder, hwaccel, planner, predictor, scanner, scratch
 from .events import bus
-from . import maintenance
+from . import maintenance, streams
 
 log = logging.getLogger(__name__)
 
@@ -171,7 +171,9 @@ class QueueWorker:
         allowed, reason = within_schedule(settings)
         # Pause and schedule are read fresh; disk and scan are what the last
         # tick found.
-        if settings.queue.paused:
+        if self.blocked_kind == "stream" and settings.queue.pause_for_streams:
+            kind, text = "stream", self.blocked_reason
+        elif settings.queue.paused:
             kind, text = "paused", "Warteschlange ist pausiert."
         elif not allowed and not self.schedule_override:
             kind, text = "schedule", reason
@@ -208,6 +210,15 @@ class QueueWorker:
         if not self._running:
             await background.run_in_thread(encoder.recover_interrupted_commits)
         settings = load_settings()
+
+        reason = ""
+        if settings.queue.pause_for_streams and (self._running or await asyncio.to_thread(_has_queued_jobs)):
+            reason = await streams.hold_reason()
+        for token in list(self._cancels.values()):
+            token.stream_hold = bool(reason)
+        if reason:
+            self._set_blocked("stream", reason + ". Kodierung wartet auf Freigabe.")
+            return
 
         if settings.queue.paused:
             self._set_blocked("paused", "Warteschlange ist pausiert.")
@@ -280,7 +291,7 @@ class QueueWorker:
                 rows = s.execute(
                     select(Job)
                     .where(Job.state == JobState.QUEUED.value)
-                    .order_by(Job.priority.asc(), Job.created_at.asc())
+                    .order_by(Job.priority.asc(), Job.created_at.asc(), Job.id.asc())
                     .limit(limit)
                 ).scalars().all()
                 for job in rows:
